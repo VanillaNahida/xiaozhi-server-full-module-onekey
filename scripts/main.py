@@ -396,11 +396,16 @@ def start_all_services():
     start_process(mysql_cmd, window_title="MySQL服务器")
 
     # 2. 启动Redis服务
-    print("启动Redis服务...")
+    print("正在启动Redis服务...")
     redis_cwd = os.path.join(base_dir, 'data')
+    # redis 可执行文件路径
+    redis_exe_path = os.path.join(base_dir, 'runtime', 'Redis')
     print(f"Redis运行目录: {redis_cwd}")
-    redis_cmd = 'redis-server.exe'
+    print(f"Redis可执行文件目录: {redis_exe_path}")
+    # 拼接配置文件命令
+    redis_cmd = f'redis-server.exe "{os.path.join(redis_exe_path, "redis.windows.conf")}"'
     start_process(redis_cmd, cwd=redis_cwd, window_title="Redis服务器")
+    print("Redis服务已启动！")
 
     # 3. 启动前端服务
     print("启动前端服务...")
