@@ -218,3 +218,5 @@ MySQL密码.txt
 mysql-8.4.7-winx64.zip
 
 backup/
+.xz-migrate/
+migration-assets/
