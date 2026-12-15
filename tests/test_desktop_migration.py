@@ -32,9 +32,47 @@ class MigrationTest(unittest.TestCase):
         self.assertEqual((self.root / "runtime/file").read_text(), "old")
         self.assertFalse((self.root / "VERSION").exists())
 
+    def mysql_fixture(self):
+        ini = migration.MYSQL / "my.ini"
+        for base in (self.root, self.new):
+            (base / ini).parent.mkdir(parents=True)
+            (base / ini).write_text('datadir="' + str(self.root / "old/data/mysql") + '"')
+            (base / "data").mkdir()
+        return ini
+
+    def test_moved_database(self):
+        ini = self.mysql_fixture()
+        db = self.root / migration.DB
+        db.mkdir()
+        for name in ("mysql.ibd", "ibdata1"):
+            (db / name).touch()
+        migration.mysql_config(self.root, self.new)
+        self.assertIn(db.as_posix(), (self.new / ini).read_text())
+        self.assertTrue((self.new / migration.MARK).exists())
+        self.assertNotEqual((self.root / ini).read_bytes(), (self.new / ini).read_bytes())
+
+    def test_empty_database(self):
+        self.mysql_fixture()
+        for base in (self.root, self.new):
+            (base / "MySQL密码.txt").touch()
+            (base / migration.DB).mkdir()
+        migration.mysql_config(self.root, self.new)
+        self.assertTrue((self.root / "MySQL密码.txt").exists())
+        self.assertFalse((self.new / "MySQL密码.txt").exists())
+        self.assertFalse((self.new / migration.DB).exists())
+
+    def test_external_data(self):
+        self.mysql_fixture()
+        old = self.root / "old/data/mysql"
+        old.mkdir(parents=True)
+        (old / "mysql.ibd").touch()
+        with self.assertRaises(ValueError):
+            migration.mysql_config(self.root)
+
     def test_success(self):
         with patch.object(migration, "smoke"):
             backup = self.switch()
+        self.assertEqual(backup.parent, self.root / "archive")
         self.assertEqual((backup / "runtime/file").read_text(), "old")
         self.assertTrue((backup / ".hidden").is_file())
         self.assertTrue((self.root / "backup/earlier").exists())

@@ -220,6 +220,9 @@ def get_pull_mode():
 def install_scripts_requirements(script_dir):
     """安装 scripts 目录下的依赖"""
     requirements_file = os.path.join(script_dir, "scripts", "requirements.txt")
+    if not os.path.isfile(requirements_file):
+        print("旧版依赖已归档，请运行一键迁移到桌面版.bat。")
+        return True
     mirror_url = "https://pypi.tuna.tsinghua.edu.cn/simple/"
 
     print("\n开始安装一键包脚本依赖...")

@@ -8,9 +8,9 @@
 
 ## 从命令行版迁移到桌面端
 
-已有全模块一键包的用户可下载 [v1.2.0 迁移附件](https://github.com/VanillaNahida/xiaozhi-server-full-module-onekey/releases/download/v1.2.0/Xiaozhi-Migration-v1.2.0.zip)。先停止所有服务，将附件内容解压到旧包根目录，双击 **一键迁移到桌面版.bat**。请先阅读[适用条件和恢复说明](更新说明.txt)。
+停止服务后，双击 **![双击我更新一键包.bat** 获取最新脚本，再运行 **一键迁移到桌面版.bat**。已下载 v1.2.0 附件的用户只需保留其中的 migration-assets 目录，旧脚本会覆盖路径修复。请先阅读[迁移说明](更新说明.txt)。
 
-迁移会在副本中安装[小智 AI Desktop](https://github.com/VanillaNahida/xiaozhi-ai-launcher)，把旧包完整移到 `backup/legacy-*`。备份含敏感数据，请勿分享。迁移完成后请用 **XiaozhiDesktop.exe** 启动。仅更新旧版脚本不会自动迁移。
+迁移会在副本中安装[小智 AI Desktop](https://github.com/VanillaNahida/xiaozhi-ai-launcher)，把旧包完整移到 `archive/legacy-*`。备份含敏感数据，请勿分享。迁移完成后请用 **XiaozhiDesktop.exe** 启动。仅更新旧版脚本不会自动迁移。
 
 # 下载：
 

@@ -35,7 +35,7 @@ COPY = ("runtime", "src", "data", "MySQL密码.txt")
 # npm generates a self-reference. Never traverse it into the original project.
 NPM_LINK = Path("src/main/manager-web/node_modules/xiaozhi")
 REQUIRED = (
-    "scripts/main.py", PYTHON, ENV / "pythonw.exe", MYSQL / "bin/mysqld.exe",
+    PYTHON, ENV / "pythonw.exe", MYSQL / "bin/mysqld.exe",
     MYSQL / "my.ini", "runtime/Redis/redis-server.exe", "runtime/Redis/redis.windows.conf",
     "runtime/nodejs-v24.11.0/npm.cmd", "runtime/nodejs-v24.11.0/node.exe",
     "runtime/maven-3.9.11/bin/mvn.cmd", "runtime/jdk-21.0.9/bin/java.exe",
@@ -69,6 +69,44 @@ def linked(path):
     return bool(path.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT)
 
 
+def mysql_config(root, new=None):
+    """Check the live package, only rewrite the staged copy."""
+    db = root / DB
+    has_db = db.exists() and any(db.iterdir())
+    if has_db or (root / MARK).exists():
+        if not all((db / name).is_file() for name in ("mysql.ibd", "ibdata1")):
+            raise ValueError("旧数据库不完整，请先检查 data/mysql。")
+    ini = MYSQL / "my.ini"
+    raw = (root / ini).read_bytes()
+    pattern = rb"(?im)^[ \t]*datadir[ \t]*=[ \t]*([^\r\n]*)"
+    values = re.findall(pattern, raw)
+    if len(values) != 1 or not values[0].strip():
+        raise ValueError("my.ini 中 datadir 缺失或重复，请检查配置。")
+    value = values[0].decode("utf-8").strip().strip("\"'")
+    configured = (root / value).resolve()
+    if configured != db:
+        # Relocated bundles keep an absolute path ending in data/mysql.
+        if Path(*configured.parts[-2:]) != DB:
+            raise ValueError(f"自定义 MySQL 数据目录 {configured}，请先核对数据。")
+        if configured.exists() and (not configured.is_dir() or any(configured.iterdir())):
+            raise ValueError(f"旧目录 {configured} 仍有数据，请先核对并迁移至 {db}。")
+        if new is None:
+            print(f"MySQL 旧路径已失效，桌面版将使用 {db}")
+    if new is None:
+        if not has_db:
+            print("未发现本地 MySQL 数据，旧密码仅归档。桌面版首次启动需初始化新库。")
+        return
+    line = f'datadir="{db.as_posix()}"'.encode("utf-8")
+    (new / ini).write_bytes(re.sub(pattern, lambda _: line, raw))
+    if has_db:
+        (new / MARK).touch(exist_ok=True)
+    else:
+        # Desktop refuses initialization if stale credentials or an empty DB directory exist.
+        (new / "MySQL密码.txt").unlink(missing_ok=True)
+        if (new / DB).exists():
+            (new / DB).rmdir()
+
+
 def validate():
     if sys.version_info[:2] != (3, 10) or sys.maxsize <= 2**32:
         raise ValueError("需要全模块包自带的 Windows x64 Python 3.10。")
@@ -80,13 +118,7 @@ def validate():
     for path in ROOT.iterdir():
         if linked(path):
             raise ValueError(f"根目录不支持重定向路径 {path}")
-    if (ROOT / MARK).exists() or ((ROOT / DB).exists() and any((ROOT / DB).iterdir())):
-        if not all((ROOT / DB / name).is_file() for name in ("mysql.ibd", "ibdata1")):
-            raise ValueError("旧数据库不完整，请先检查 data/mysql。")
-        ini = (ROOT / MYSQL / "my.ini").read_text(encoding="utf-8-sig")
-        values = re.findall(r"(?im)^\s*datadir\s*=\s*(.+)$", ini)
-        if len(values) != 1 or (ROOT / values[0].strip().strip('"')).resolve() != ROOT / DB:
-            raise ValueError("检测到自定义或无效的 MySQL 数据目录，已停止迁移。")
+    mysql_config(ROOT)
     if (ROOT / "data/.config_init_success").exists() and not (ROOT / SERVER / "data/.config.yaml").is_file():
         raise ValueError("服务器密钥配置缺失，请检查 data/.config.yaml。")
     offline()
@@ -97,7 +129,7 @@ def prepare():
         raise RuntimeError("存在 .xz-migrate，请确认没有迁移运行并检查上次迁移结果。")
     validate()
     print("小智 AI 全模块一键包 v1.2.0 → 桌面版 v0.3.0")
-    print(f"将备份 {ROOT} 下包括隐藏文件在内的全部旧文件到 backup/legacy-*。")
+    print(f"将备份 {ROOT} 下包括隐藏文件在内的全部旧文件到 archive/legacy-*。")
     print("请先关闭服务和其他命令行，迁移期间不要启动服务或关闭此窗口。")
     if input("确认迁移请输入 Y 并回车：").strip().upper() != "Y":
         raise RuntimeError("已取消，旧文件未改动。")
@@ -199,8 +231,7 @@ def copy_package(new):
         raise OSError("副本与源文件大小或修改时间不一致。")
     (new / "data").mkdir(exist_ok=True)
     (new / "data/.desktop_welcome").touch()
-    if (new / DB / "mysql.ibd").is_file() and not (new / MARK).exists():
-        (new / MARK).touch(exist_ok=True)
+    mysql_config(ROOT, new)
     return files
 
 
@@ -264,11 +295,11 @@ def move(source, target):
 
 
 def switch(root, work, new):
-    backups = root / "backup"
+    backups = root / "archive"
     backups.mkdir(exist_ok=True)
     backup = Path(tempfile.mkdtemp(prefix=time.strftime("legacy-%Y%m%d-%H%M%S-"), dir=backups))
     print(f"旧版备份目录 {backup}")
-    original = [p for p in root.iterdir() if p not in (work, backups)]
+    original = [p for p in root.iterdir() if p not in (work, backups, root / "backup")]
     incoming = list(new.iterdir())
     try:
         for path in original:
