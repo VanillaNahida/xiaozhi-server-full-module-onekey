@@ -10,7 +10,6 @@ import subprocess
 import sys
 import tempfile
 import time
-from urllib.request import urlopen
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -23,7 +22,7 @@ DB = Path("data/mysql")
 MARK = Path("data/.mysql_init_sucess")
 ASSETS = ROOT / "migration-assets"
 ARCHIVE = "xiaozhi-ai-launcher-v0.3.0.zip"
-URL = "https://github.com/VanillaNahida/xiaozhi-ai-launcher/releases/download/v0.3.0/" + ARCHIVE
+URL = "https://cnb.cool/VanillaNahida/xiaozhi-ai-launcher/-/releases/download/v0.3.0/" + ARCHIVE
 DIGEST = "192ea4e7d4ab935a65a723507961f3855f80fb2b997b27fd39e944fb099bbccb"
 WHEELS = {
     "darkdetect-0.8.0-py3-none-any.whl": "a7509ccf517eaad92b31c214f593dbcf138ea8a43b2935406bbd565e15527a85",
@@ -160,14 +159,20 @@ def checked(path, digest):
 
 
 def unpack(stage):
-    archive = ASSETS / ARCHIVE
-    if not archive.is_file():
-        archive = stage / ARCHIVE
-        with urlopen(URL, timeout=60) as response, archive.open("xb") as out:
-            while block := response.read(1024 * 1024):
-                out.write(block)
-                if out.tell() > 32 * 1024**2:
-                    raise ValueError("桌面端压缩包超出预期大小。")
+    # The temporary Python lacks Conda's OpenSSL DLLs. Windows curl uses Schannel.
+    curl = Path(os.environ["SystemRoot"]) / "System32/curl.exe"
+    if not curl.is_file():
+        raise RuntimeError("未找到 Windows 自带的 curl.exe，请先安装或修复系统 curl。")
+    archive = stage / ARCHIVE
+    print("从 CNB 下载桌面启动器…")
+    result = subprocess.run([
+        str(curl), "-q", "--fail", "--location", "--proto", "=https",
+        "--proto-redir", "=https", "--connect-timeout", "20", "--max-time", "600",
+        "--retry", "2", "--max-filesize", str(32 * 1024**2), "--progress-bar",
+        "--output", str(archive), URL,
+    ])
+    if result.returncode:
+        raise RuntimeError(f"CNB 下载失败（curl {result.returncode}），请检查网络后重试。")
     with zipfile.ZipFile(checked(archive, DIGEST)) as package:
         package.extractall(stage)
     new = stage / ARCHIVE.removesuffix(".zip")
@@ -258,7 +263,7 @@ def install(new):
                for p in (new / "src/main").glob("*/requirements.txt")):
         python(new, *pip, "uninstall", "-y", "PyAudio")
     deps = ["-r", "requirements.txt", "mysql-connector-python", "ruamel.yaml", "requests"]
-    if ASSETS.is_dir():
+    if all((ASSETS / name).is_file() for name in WHEELS):
         deps.extend(str(checked(ASSETS / name, digest)) for name, digest in WHEELS.items())
         try:
             python(new, *pip, "install", "--no-index", *deps)

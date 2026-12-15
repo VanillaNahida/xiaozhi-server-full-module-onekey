@@ -69,6 +69,14 @@ class MigrationTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             migration.mysql_config(self.root)
 
+    def test_cnb_only(self):
+        with patch.object(migration.subprocess, "run") as run:
+            run.return_value.returncode = 22
+            with self.assertRaisesRegex(RuntimeError, "CNB"):
+                migration.unpack(self.work)
+            run.assert_called_once()
+            self.assertTrue(run.call_args.args[0][-1].startswith("https://cnb.cool/"))
+
     def test_success(self):
         with patch.object(migration, "smoke"):
             backup = self.switch()
