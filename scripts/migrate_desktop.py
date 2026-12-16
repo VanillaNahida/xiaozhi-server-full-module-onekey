@@ -31,8 +31,8 @@ WHEELS = {
     "pysidesix_frameless_window-0.8.2-py3-none-any.whl": "512babc82282f893bc5edb5374275f9585785a0c65a20ed00d73c008dedebc5c",
 }
 COPY = ("runtime", "src", "data", "MySQL密码.txt")
-# npm generates a self-reference. Never traverse it into the original project.
-NPM_LINK = Path("src/main/manager-web/node_modules/xiaozhi")
+# Dependency trees are rebuilt by the new launcher, skip them entirely.
+IGNORE_DIRS = {"node_modules"}
 REQUIRED = (
     PYTHON, ENV / "pythonw.exe", MYSQL / "bin/mysqld.exe",
     MYSQL / "my.ini", "runtime/Redis/redis-server.exe", "runtime/Redis/redis.windows.conf",
@@ -193,10 +193,11 @@ def inventory(root=ROOT):
             for entry in items:
                 item = Path(entry.path)
                 relative = item.relative_to(root)
+                # Dependency directories hold npm's self-reference links and are not migrated.
+                if entry.is_dir(follow_symlinks=False) and entry.name in IGNORE_DIRS:
+                    continue
                 info = entry.stat(follow_symlinks=False)
                 if info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
-                    if relative == NPM_LINK and item.resolve() == root / NPM_LINK.parents[1]:
-                        continue
                     raise ValueError(f"不支持链接或重定向目录 {relative}")
                 if entry.is_dir(follow_symlinks=False):
                     scan(item)
@@ -226,7 +227,8 @@ def copy_package(new):
         if source.is_dir():
             print(f"正在复制 {name}…")
             result = subprocess.run([str(robocopy), str(source), str(new / name),
-                                     "/E", "/XJ", "/MT:8", "/R:1", "/W:1",
+                                     "/E", "/XJ", *("/XD", *IGNORE_DIRS),
+                                     "/MT:8", "/R:1", "/W:1",
                                      "/NFL", "/NDL", "/NJH", "/NP"])
             if result.returncode not in (0, 1):
                 raise OSError(f"复制 {name} 失败，Robocopy 返回 {result.returncode}")
