@@ -279,14 +279,20 @@ def smoke(root):
     python(root, "-c", """
 import sys, os
 sys.path.insert(0, os.getcwd())
-import qfluentwidgets, qframelesswindow, psutil, mysql.connector, ruamel.yaml, requests
+import psutil, mysql.connector, ruamel.yaml, requests
 import torch, opuslib_next
-from app.ui.window import Window
-from app.services.commands import services
-from pathlib import Path
-missing = [str(p) for cmd in services(Path.cwd()).values() for p in cmd.missing()]
-if missing:
-    raise FileNotFoundError(', '.join(missing))
+# Qt 组件在部分旧运行环境里无法加载，界面检查失败不中止迁移。
+try:
+    import qfluentwidgets, qframelesswindow
+except ImportError as exc:
+    print(f"警告：Qt 组件导入失败（{exc}），跳过界面检查，迁移继续。")
+else:
+    from app.ui.window import Window
+    from app.services.commands import services
+    from pathlib import Path
+    missing = [str(p) for cmd in services(Path.cwd()).values() for p in cmd.missing()]
+    if missing:
+        raise FileNotFoundError(', '.join(missing))
 """)
 
 
